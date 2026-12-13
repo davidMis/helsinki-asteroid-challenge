@@ -14,6 +14,11 @@ Nothing here changes the reconstruction source in `src/`.
   patching functions at runtime.
 - `summarize.py` prints the markdown table for the config ablations.
 - `RESULTS.md` has the results from 2026-12-07/08 (baseline reproduced at 1.83095).
+- Hidden models 4-10 (ground truth released 11.12.2026): put `object4..10.stl` in
+  `data/ground_truth_hidden/` (or set `HAC_GT_DIR`), run
+  `ablations.py --models 4,5,6,7,8,9,10 --out runs/ablations_hidden --no-score` and the code ablations,
+  then `score_hidden.py RUN_DIR...` (voxel + top + 13-direction side-view; `--check-voxel` re-runs the
+  official function) and `summarize_hidden.py`. Results in `RESULTS_HIDDEN.md`.
 
 Setup: `pip install '.[evaluation]' scikit-image opencv-python-headless`, and import the data with
 `scripts/prepare_data.py`. Models 1-3 take about 3.5 minutes per config.

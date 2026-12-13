@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Config-only ablations of configs/submission.json on public models 1-3.
+"""Config-only ablations of configs/submission.json.
 
-Writes runs/ablations/<name>/{config.json,run/,log.txt,run/scores.json}.
-Usage: ablations.py [--jobs N] [names...]
+Writes <out>/<name>/{config.json,run/,log.txt,run/scores.json}.
+Usage: ablations.py [--jobs N] [--models 1,2,3] [--out runs/ablations] [--no-score] [names...]
+Hidden models: ablations.py --models 4,5,6,7,8,9,10 --out runs/ablations_hidden --no-score,
+then score with score_hidden.py.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ OPT = "phase1.optimizer."
 ACQ = "acquisition."
 
 ABLATIONS: dict[str, tuple[str, str, dict]] = {
+    "baseline": ("—", "Baseline (submission config)", {}),
     # group, description, overrides
     "lambdaW_0": ("1 OT prior", "No Sinkhorn prior (lambda_W=0)", {OBJ + "surface_wasserstein_weight": 0.0}),
     "lambdaW_0.003": ("1 OT prior", "lambda_W=0.003", {OBJ + "surface_wasserstein_weight": 0.003}),
@@ -82,22 +85,29 @@ def make_config(overrides: dict) -> dict:
     return cfg
 
 
+MODELS = "1,2,3"
+SCORE = True
+
+
 def run(name: str) -> str:
     _, _, overrides = ABLATIONS[name]
     d = OUT / name
-    if (d / "run/scores.json").exists():
+    if (d / "run/scores.json").exists() or (d / "done").exists():
         return f"{name}: cached"
     d.mkdir(parents=True, exist_ok=True)
     (d / "config.json").write_text(json.dumps(make_config(overrides), indent=2))
     env = dict(os.environ)
     with open(d / "log.txt", "w") as log:
         rc = subprocess.call(
-            [PY, "-m", "hac_forward.reconstruct", "--data-dir", str(REPO / "data"), "--models", "1,2,3",
+            [PY, "-m", "hac_forward.reconstruct", "--data-dir", str(REPO / "data"), "--models", MODELS,
              "--config", str(d / "config.json"), "--output-dir", str(d / "run")],
             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, env=env,
         )
     if rc != 0 and not (d / "run").exists():
         return f"{name}: FAILED rc={rc}"
+    (d / "done").write_text(str(rc))
+    if not SCORE:
+        return f"{name}: rc={rc}"
     with open(d / "score_log.txt", "w") as log:
         subprocess.call([PY, str(REPO / "ablations/score.py"), str(d / "run")], cwd=REPO,
                         stdout=log, stderr=subprocess.STDOUT)
@@ -107,9 +117,13 @@ def run(name: str) -> str:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--models", default="1,2,3")
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--no-score", action="store_true")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
-    names = a.names or list(ABLATIONS)
+    MODELS, OUT, SCORE = a.models, a.out.resolve(), not a.no_score
+    names = a.names or [n for n in ABLATIONS if n != "baseline"]
     for n in names:
         make_config(ABLATIONS[n][2])  # validate paths up front
     with ThreadPoolExecutor(a.jobs) as ex:

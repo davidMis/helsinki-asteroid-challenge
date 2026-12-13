@@ -19,6 +19,8 @@ lines = [
 ]
 failed = []
 for name, (group, desc, _) in ABLATIONS.items():
+    if name == "baseline":
+        continue
     p = REPO / "runs/ablations" / name / "run/scores.json"
     s = json.loads(p.read_text()) if p.exists() else None
     if not s or len(s["models"]) < 3:

@@ -43,7 +43,12 @@ def targets() -> dict[int, Path]:
     return out
 
 
-def _mask(tri_xy: np.ndarray, size: int) -> np.ndarray:
+def _mask_single(tri: np.ndarray, size: int) -> np.ndarray:
+    """poly2mask of one triangle (no hole filling), as used inside _mask."""
+    return _mask(tri[None], size, post=False)
+
+
+def _mask(tri_xy: np.ndarray, size: int, post: bool = True) -> np.ndarray:
     bw = np.zeros((size, size), dtype=bool)
     for tri in tri_xy:
         # MATLAB (x=col, y=row), 1-based -> skimage (row, col), 0-based
@@ -56,6 +61,8 @@ def _mask(tri_xy: np.ndarray, size: int) -> np.ndarray:
             continue
         sub = polygon2mask(tuple(hi - lo), poly - lo)
         bw[lo[0]:hi[0], lo[1]:hi[1]] |= sub
+    if not post:
+        return bw
     bw = ndimage.binary_fill_holes(bw)
     lab, n = ndimage.label(bw, structure=np.ones((3, 3)))
     if n > 1:
